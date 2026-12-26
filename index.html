@@ -1,0 +1,291 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEON RUSH</title>
+<link rel="manifest" href="./manifest.json">
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#080b18;color:white;
+ font-family:Arial,sans-serif;
+ display:flex;justify-content:center;align-items:center;
+ min-height:100vh;overflow:hidden
+}
+.game{
+ width:min(100%,480px);height:100dvh;max-height:850px;
+ background:linear-gradient(#111b38,#080b18);
+ position:relative;overflow:hidden;
+ display:flex;flex-direction:column
+}
+header{padding:18px;display:flex;justify-content:space-between}
+h1{margin:0;color:#53e9ff;letter-spacing:3px;font-size:24px}
+.stats{display:flex;justify-content:space-around;padding:8px}
+.stat{background:#192444;padding:10px 18px;border-radius:12px;text-align:center}
+.stat small{color:#9baed4;display:block}
+canvas{width:100%;flex:1;min-height:0;display:block}
+.overlay{
+ position:absolute;inset:0;background:#050918d9;
+ display:flex;align-items:center;justify-content:center;
+ text-align:center;padding:25px;z-index:5
+}
+.panel{max-width:320px}
+.panel h2{font-size:38px;color:#50eaff;margin:10px}
+.panel p{color:#c4d1ed;line-height:1.6}
+button{
+ border:0;border-radius:12px;padding:15px 28px;
+ background:linear-gradient(90deg,#00c9ff,#7c4dff);
+ color:white;font-weight:bold;font-size:17px;cursor:pointer
+}
+.controls{display:flex;justify-content:space-around;padding:12px 30px 22px}
+.controls button{width:90px;font-size:25px;padding:12px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="game">
+<header>
+<h1>NEON RUSH</h1>
+<span>⚡ ARCADE</span>
+</header>
+
+<div class="stats">
+<div class="stat"><small>SCORE</small><b id="score">0</b></div>
+<div class="stat"><small>ENERGY</small><b id="coins">0</b></div>
+<div class="stat"><small>BEST</small><b id="best">0</b></div>
+</div>
+
+<canvas id="game"></canvas>
+
+<div class="controls">
+<button id="left">◀</button>
+<button id="right">▶</button>
+</div>
+
+<div class="overlay" id="overlay">
+<div class="panel">
+<h2 id="title">NEON RUSH</h2>
+<p id="message">Dodge the red blocks. Collect blue energy. How long can you survive?</p>
+<button id="start">START GAME 🚀</button>
+</div>
+</div>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+const $=id=>document.getElementById(id);
+
+let W,H,player,objects,score,coins,speed,running,frame;
+let best=Number(localStorage.getItem("neonBest")||0);
+$("best").textContent=best;
+
+function resize(){
+ const r=canvas.getBoundingClientRect();
+ W=canvas.width=r.width*devicePixelRatio;
+ H=canvas.height=r.height*devicePixelRatio;
+ ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+ W=r.width;H=r.height;
+}
+window.addEventListener("resize",resize);
+
+function reset(){
+ player={lane:1,y:0};
+ objects=[];score=0;coins=0;speed=3;frame=0;
+ player.y=H-65;
+ updateStats();
+}
+
+function updateStats(){
+ $("score").textContent=Math.floor(score);
+ $("coins").textContent=coins;
+ $("best").textContent=best;
+}
+
+function laneX(lane){return W*(lane+.5)/3}
+
+function spawn(){
+ const lane=Math.floor(Math.random()*3);
+ objects.push({
+  lane,
+  y:-30,
+  type:Math.random()<.29?"coin":"block",
+  size:Math.random()*5+18
+ });
+}
+
+function drawBackground(){
+ ctx.fillStyle="#0a1024";
+ ctx.fillRect(0,0,W,H);
+
+ // Neon road
+ ctx.fillStyle="#101a36";
+ ctx.fillRect(W*.08,0,W*.84,H);
+
+ ctx.strokeStyle="#263e69";
+ ctx.lineWidth=2;
+ ctx.setLineDash([20,20]);
+ for(let i=1;i<3;i++){
+  ctx.beginPath();
+  ctx.moveTo(W*i/3,0);
+  ctx.lineTo(W*i/3,H);
+  ctx.stroke();
+ }
+ ctx.setLineDash([]);
+
+ // Stars
+ for(let i=0;i<30;i++){
+  let x=(i*83)%W;
+  let y=(i*137+frame*speed)%H;
+  ctx.fillStyle="#5c91ff";
+  ctx.fillRect(x,y,2,2);
+ }
+}
+
+function drawPlayer(){
+ const x=laneX(player.lane);
+ const y=H-65;
+
+ ctx.shadowBlur=20;
+ ctx.shadowColor="#00eaff";
+ ctx.fillStyle="#00dfff";
+ ctx.beginPath();
+ ctx.roundRect(x-15,y-20,30,40,9);
+ ctx.fill();
+
+ ctx.shadowBlur=0;
+ ctx.fillStyle="white";
+ ctx.fillRect(x-8,y-11,5,5);
+ ctx.fillRect(x+3,y-11,5,5);
+ ctx.fillStyle="#06304a";
+ ctx.fillRect(x-5,y+5,10,4);
+}
+
+function drawObjects(){
+ objects.forEach(o=>{
+  const x=laneX(o.lane);
+  if(o.type==="coin"){
+   ctx.shadowBlur=20;
+   ctx.shadowColor="#00bfff";
+   ctx.fillStyle="#28dfff";
+   ctx.beginPath();
+   ctx.arc(x,o.y,o.size/2,0,Math.PI*2);
+   ctx.fill();
+   ctx.shadowBlur=0;
+   ctx.fillStyle="white";
+   ctx.font="bold 12px Arial";
+   ctx.textAlign="center";
+   ctx.fillText("E",x,o.y+4);
+  }else{
+   ctx.shadowBlur=15;
+   ctx.shadowColor="#ff315d";
+   ctx.fillStyle="#ff315d";
+   ctx.beginPath();
+   ctx.roundRect(x-18,o.y-18,36,36,7);
+   ctx.fill();
+   ctx.shadowBlur=0;
+   ctx.fillStyle="#fff";
+   ctx.fillRect(x-9,o.y-4,18,3);
+  }
+ });
+}
+
+function endGame(){
+ running=false;
+ if(Math.floor(score)>best){
+  best=Math.floor(score);
+  localStorage.setItem("neonBest",best);
+ }
+ updateStats();
+ $("title").textContent="GAME OVER!";
+ $("message").innerHTML=
+  `Your score: <b>${Math.floor(score)}</b><br>
+   Energy collected: ${coins}<br>
+   Best score: ${best}<br><br>Can you beat your record?`;
+ $("start").textContent="PLAY AGAIN 🔥";
+ $("overlay").classList.remove("hidden");
+}
+
+function update(){
+ if(!running)return;
+ frame++;
+ score+=.12;
+ speed=3+Math.min(score/100,6);
+
+ if(frame%Math.max(18,Math.floor(48-speed*3))===0)spawn();
+
+ objects.forEach(o=>{
+  o.y+=speed;
+  if(o.lane===player.lane && o.y>H-100 && o.y<H-35){
+   if(o.type==="coin"){
+    coins++;score+=10;o.y=H+100;
+   }else{
+    endGame();
+   }
+  }
+ });
+ objects=objects.filter(o=>o.y<H+50);
+ updateStats();
+}
+
+function draw(){
+ drawBackground();
+ drawObjects();
+ drawPlayer();
+}
+
+function loop(){
+ if(!running)return;
+ update();
+ draw();
+ if(running)requestAnimationFrame(loop);
+}
+
+function startGame(){
+ resize();reset();
+ running=true;
+ $("overlay").classList.add("hidden");
+ loop();
+}
+
+function move(d){
+ if(running)player.lane=Math.max(0,Math.min(2,player.lane+d));
+}
+
+$("start").onclick=startGame;
+$("left").onclick=()=>move(-1);
+$("right").onclick=()=>move(1);
+
+document.addEventListener("keydown",e=>{
+ if(e.key==="ArrowLeft"||e.key==="a")move(-1);
+ if(e.key==="ArrowRight"||e.key==="d")move(1);
+});
+
+let touchX=0;
+canvas.addEventListener("touchstart",e=>{
+ touchX=e.touches[0].clientX;
+},{passive:true});
+canvas.addEventListener("touchend",e=>{
+ const diff=e.changedTouches[0].clientX-touchX;
+ if(Math.abs(diff)>25)move(diff>0?1:-1);
+},{passive:true});
+
+resize();
+draw();
+</script>
+  </script>
+
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./service-worker.js")
+      .catch(error => console.log("SW error:", error));
+  });
+}
+</script>
+
+</body>
+</html>
