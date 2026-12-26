@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.hemant_studios.twa",
+        "sha256_cert_fingerprints": ["2D:D5:C0:DD:88:BC:6D:00:56:A3:C8:A0:41:9D:33:5B:72:14:33:DA:50:0E:B2:75:F6:20:74:31:AC:4D:BB:FF"]
+      }
+    }]
